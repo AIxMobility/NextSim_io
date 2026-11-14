@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace NextSimIO
@@ -33,6 +34,20 @@ inline void ReportRunError(const std::string& message)
         std::fprintf(stderr, "Error: %s\n", message.c_str());
     else if (previous == MaxPrinted)
         std::fprintf(stderr, "Error: further run errors are not printed\n");
+}
+
+/**
+ * @details An input file that did not load. Many inputs are optional, so a missing file is left to the caller,
+ * which prints its "Loading failed (...)" line as before. A file that is there and cannot be read (broken
+ * XML, an empty file) is a broken input, not a missing one: it is counted as a run error.
+ */
+inline void ReportUnreadableInput(const std::string& parser, const std::filesystem::path& path,
+                                  const std::string& reason)
+{
+    std::error_code ignored;
+    if (!std::filesystem::exists(path, ignored))
+        return;
+    ReportRunError(parser + ": " + path.string() + " could not be read" + (reason.empty() ? "" : " (" + reason + ")"));
 }
 }  // namespace NextSimIO
 

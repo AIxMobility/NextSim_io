@@ -10,6 +10,7 @@
 #include <string>
 #include <filesystem>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/AgentsArr.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
@@ -26,6 +27,7 @@ AgentsArr::AgentsArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("AgentsArr", NextSimIO::AgentXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (AgentsArr)" << std::endl;
         // std::cerr << doc.ErrorDesc() << std::endl;
         return;

@@ -11,10 +11,12 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/ScenarioArr.hpp>
 
 #define RAPIDJSON_HAS_STDSTRING 1
 #include <rapidjson/document.h>
+#include <rapidjson/error/en.h>
 #include <rapidjson/istreamwrapper.h>
 #include <fstream>
 
@@ -38,7 +40,10 @@ ScenarioArr::ScenarioArr()
 
     if (doc.HasParseError())
     {
-        std::cout << "Parse error (Scenario JSON)" << std::endl;
+        // It used to print only this and leave no scenarios, so the run stopped later on "No scenario is defined"
+        NextSimIO::ReportRunError(NextSimIO::ScenarioJSONPath.string() + " could not be read: " +
+                                  rapidjson::GetParseError_En(doc.GetParseError()) + " at byte " +
+                                  std::to_string(doc.GetErrorOffset()));
         return;
     }
 

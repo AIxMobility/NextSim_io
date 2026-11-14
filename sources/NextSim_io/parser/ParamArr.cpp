@@ -9,6 +9,7 @@
 #include <string>
 #include <sstream>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/ParamArr.hpp>
 
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -30,6 +31,7 @@ ParamArr::ParamArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("ParamArr", NextSimIO::ParamXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (ParamArr)" << std::endl;
         // std::cerr << doc.ErrorDesc() << std::endl;
         return;

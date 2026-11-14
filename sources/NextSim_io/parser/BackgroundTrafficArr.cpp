@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/BackgroundTrafficArr.hpp>
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -23,6 +24,7 @@ BackgroundTrafficArr::BackgroundTrafficArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("BackgroundTraffics", NextSimIO::BackgroundTrafficXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (BackgroundTraffics)" << std::endl;
         // std::cerr << doc.ErrorDesc() << std::endl;
         return;

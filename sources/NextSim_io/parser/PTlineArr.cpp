@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/PTlineArr.hpp>
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -47,6 +48,7 @@ PTlineArr::PTlineArr(const std::filesystem::path& filePath)
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("PTLineArr", filePath, doc.ErrorDesc());
         std::cerr << "Loading failed (PTLineArr)" << std::endl;
         return;
     }

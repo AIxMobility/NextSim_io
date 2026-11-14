@@ -5,6 +5,7 @@
  * @author : Keunhee Cho
  */
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/DetectorArr.hpp>
 
 #include <iostream>
@@ -80,6 +81,7 @@ DetectorArr::DetectorArr()
     const bool loadSuccess = doc.LoadFile(NextSimIO::DetectorXMLPath.string().c_str());
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("DetectorArr", NextSimIO::DetectorXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (DetectorArr): "
                   << NextSimIO::DetectorXMLPath.string() << std::endl;
         return;

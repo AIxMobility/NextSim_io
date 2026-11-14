@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <vector>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/StationArr.hpp>
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -25,6 +26,7 @@ StationArr::StationArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("StationArr", NextSimIO::RoadStationXMLPath, doc.ErrorDesc());
         std::cerr << "Loading failed (StationArr)" << std::endl;
         return;
     }

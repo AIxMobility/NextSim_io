@@ -13,6 +13,7 @@
 #include <vector>
 #include <cctype>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/EventArr.hpp>
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -186,6 +187,7 @@ EventArr::EventArr()
     const bool loadSuccess = doc.LoadFile(NextSimIO::EventXMLPath.string().c_str());
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("EventArr", NextSimIO::EventXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (EventArr)" << std::endl;
         return;
     }

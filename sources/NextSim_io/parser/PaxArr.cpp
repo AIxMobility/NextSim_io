@@ -9,6 +9,7 @@
 #include <iostream>
 #include <sstream>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/PaxArr.hpp>
 
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -24,6 +25,7 @@ PaxArr::PaxArr()
     bool loadOkay = doc.LoadFile();
     if (!loadOkay)
     {
+        NextSimIO::ReportUnreadableInput("PaxArr", NextSimIO::PassengerXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (PaxArr)" << std::endl;
         // std::cerr << doc.ErrorDesc() << std::endl;
         return;

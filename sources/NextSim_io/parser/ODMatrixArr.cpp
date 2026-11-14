@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/ODMatrixArr.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
@@ -34,6 +35,7 @@ void ODMatrixArr::parseODMatrix(const std::filesystem::path& odMatrixPath)
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("ODMatrix", odMatrixPath, doc.ErrorDesc());
         std::cout << "Loading failed (ODMatrix)" << std::endl;
         // std::cerr << doc.ErrorDesc() << std::endl;
         return;

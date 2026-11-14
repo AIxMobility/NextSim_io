@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <filesystem>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/ModeArr.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
@@ -26,6 +27,7 @@ ModeArr::ModeArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("ModeArr", NextSimIO::ModeXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (ModeArr)" << std::endl;
         return;
     }

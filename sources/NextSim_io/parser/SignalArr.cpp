@@ -10,6 +10,7 @@
 #include <string>
 #include <algorithm>
 
+#include <NextSim_io/RunErrors.hpp>
 #include <NextSim_io/parser/SignalArr.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
@@ -25,6 +26,7 @@ SignalArr::SignalArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("SignalArr", NextSimIO::SignalXMLPath, doc.ErrorDesc());
         std::cout << "Loading failed (SignalArr)" << std::endl;
         return;
     }
@@ -117,6 +119,7 @@ SignalArr::SignalArr()
 
     if (!loadSuccess)
     {
+        NextSimIO::ReportUnreadableInput("SignalTOD", NextSimIO::SignalTODXMLPath, doc_signal.ErrorDesc());
         std::cout << "Loading failed (SignalTOD)" << std::endl;
         return;
     }
