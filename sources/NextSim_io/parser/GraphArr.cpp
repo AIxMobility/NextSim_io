@@ -14,6 +14,7 @@
 
 #include <NextSim_io/parser/DedicatedLaneArr.hpp>
 #include <NextSim_io/parser/GraphArr.hpp>
+#include <NextSim_io/parser/NetworkXmlAttributes.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -21,16 +22,22 @@
 
 namespace NextSimIO
 {
+namespace
+{
+void ThrowLoadFailure(const TiXmlDocument& doc)
+{
+    throw std::runtime_error("network.xml could not be read (" + NextSimIO::NetworkXMLPath.string() +
+                             "): " + doc.ErrorDesc());
+}
+}  // namespace
+
 VertexArr::VertexArr()
 {
     TiXmlDocument doc;
     bool loadSuccess = doc.LoadFile(NextSimIO::NetworkXMLPath.string().c_str());
 
     if (!loadSuccess)
-    {
-        std::cout << "Loading failed (VertexArr)" << std::endl;
-        return;
-    }
+        ThrowLoadFailure(doc);
 
     TiXmlElement *root = doc.FirstChildElement();
 
@@ -44,8 +51,9 @@ VertexArr::VertexArr()
             for (TiXmlElement *e2 = e->FirstChildElement(); e2 != NULL;
             e2 = e2->NextSiblingElement())
             {
-                const char *vertexid = e2->Attribute("id");
-                const char *type = e2->Attribute("type");
+                const long long vertexid = WholeNumber("", e2, "id");
+                const std::string owner = "node " + std::to_string(vertexid);
+                const char *type = RequiredAttribute(owner, e2, "type");
                 const char *center = e2->Attribute("center");
 
                 int nodeType;
@@ -75,7 +83,7 @@ VertexArr::VertexArr()
                 }
 
                 InputGraphVertex single_vertex(
-                    atol(vertexid),
+                    vertexid,
                     nodeType,
                     0.0,
                     0);
@@ -98,14 +106,8 @@ VertexArr::VertexArr()
                 }
                 else
                 {
-                    const char *xcoordAttr = e2->Attribute("x_coord");
-                    const char *ycoordAttr = e2->Attribute("y_coord");
-
-                    if (!xcoordAttr || !ycoordAttr)
-                        throw std::runtime_error ("Element should have 'x_coord' and 'y_coord' attributes");
-
-                    xcoord = atof(xcoordAttr);
-                    ycoord = atof(ycoordAttr);
+                    xcoord = Number(owner, e2, "x_coord");
+                    ycoord = Number(owner, e2, "y_coord");
                 }
 
                 VertexCoord single_coord(xcoord, ycoord);
@@ -120,14 +122,10 @@ VertexArr::VertexArr()
                     {
                         int temp = -1;
 
-                        const char *link_id = e3->Attribute("link_id");
+                        const long long link_id = WholeNumber(owner, e3, "link_id");
                         // const char *direction = e3->Attribute("direction");
                         const char *direction = "";
-                        const char *portType = e3->Attribute("type");
-
-                        if (!link_id)   throw std::runtime_error ("Element should have 'link_id' attribute");
-                        // if (!direction)   throw std::runtime_error ("Element should have 'direction' attribute");
-                        if (!portType)   throw std::runtime_error ("Element should have 'type' attribute");
+                        const char *portType = RequiredAttribute(owner, e3, "type");
 
                         if (!strcmp (portType, "in"))
                         {
@@ -135,7 +133,7 @@ VertexArr::VertexArr()
                         }
 
                         port single_link(
-                            atol(link_id),
+                            link_id,
                             atoi(direction),
                             temp);
 
@@ -144,28 +142,15 @@ VertexArr::VertexArr()
 
                     else if (val1 == "connection")
                     {
-                        const char *fromLink = e3->Attribute("from_link");
-                        const char *toLink = e3->Attribute("to_link");
-                        const char *fromLane = e3->Attribute("from_lane");
-                        const char *toLane = e3->Attribute("to_lane");
                         const char *turning = e3->Attribute("turning");
-                        const char *arc_length = e3->Attribute("length");
-                        const char *ff_speed = e3->Attribute("ff_spd");
-
-                        if (!fromLink)   throw std::runtime_error ("Element should have 'from_link' attribute");
-                        if (!toLink)   throw std::runtime_error ("Element should have 'to_link' attribute");
-                        if (!fromLane)   throw std::runtime_error ("Element should have 'from_lane' attribute");
-                        if (!toLane)   throw std::runtime_error ("Element should have 'to_lane' attribute");
-                        if (!arc_length)   throw std::runtime_error ("Element should have 'length' attribute");
-                        if (!ff_speed)   throw std::runtime_error ("Element should have 'ff_spd' attribute");
 
                         ConnectionInfo NewconnectionInfo(
-                            atol(fromLink),
-                            atol(toLink),
-                            atol(fromLane),
-                            atol(toLane),
-                            atof(arc_length),
-                            atof(ff_speed),
+                            WholeNumber(owner, e3, "from_link"),
+                            WholeNumber(owner, e3, "to_link"),
+                            WholeNumber(owner, e3, "from_lane"),
+                            WholeNumber(owner, e3, "to_lane"),
+                            Number(owner, e3, "length"),
+                            Number(owner, e3, "ff_spd"),
                             turning == nullptr ? "" : turning);
                         
                         single_vertex.pushConnectionInfo(NewconnectionInfo);
@@ -207,10 +192,7 @@ ArcArr::ArcArr()
     bool loadSuccess = doc.LoadFile(NextSimIO::NetworkXMLPath.string().c_str());
 
     if (!loadSuccess)
-    {
-        std::cout << "Loading failed (ArcArr)" << std::endl;
-        return;
-    }
+        ThrowLoadFailure(doc);
 
     TiXmlElement* root = doc.FirstChildElement();
     const DedicatedLaneArr dedicated;
@@ -228,35 +210,29 @@ ArcArr::ArcArr()
 
                 if (elemName2 == "link")
                 {
-                    const char *ArcId = e->Attribute("id");
-                    const char *fromNode = e->Attribute("from_node");
-                    const char *toNode = e->Attribute("to_node");
-                    const char *numLane = e->Attribute("num_lane");
-                    const char *arc_length = e->Attribute("length");
-                    const char *ff_speed = e->Attribute("ff_spd");
-
-                    if (!ArcId)   throw std::runtime_error ("Element should have 'id' attribute");
-                    if (!fromNode)   throw std::runtime_error ("Element should have 'from_node' attribute");
-                    if (!toNode)   throw std::runtime_error ("Element should have 'to_node' attribute");
-                    if (!numLane)   throw std::runtime_error ("Element should have 'num_lane' attribute");
-                    if (!arc_length)   throw std::runtime_error ("Element should have 'length' attribute");
-                    if (!ff_speed)   throw std::runtime_error ("Element should have 'ff_spd' attribute");
+                    const long long arcId = WholeNumber("", e, "id");
+                    const std::string owner = "link " + std::to_string(arcId);
+                    const double arcLength = Number(owner, e, "length");
 
                     InputGraphArc demoArc(
-                        static_cast<std::size_t>(atoll(ArcId)),
-                        static_cast<std::size_t>(atoll(fromNode)),
-                        static_cast<std::size_t>(atoll(toNode)),
-                        static_cast<std::size_t>(atoll(numLane)),
-                        static_cast<double>(atof(arc_length)),
-                        static_cast<double>(atof(ff_speed))
+                        static_cast<std::size_t>(arcId),
+                        static_cast<std::size_t>(WholeNumber(owner, e, "from_node")),
+                        static_cast<std::size_t>(WholeNumber(owner, e, "to_node")),
+                        static_cast<std::size_t>(WholeNumber(owner, e, "num_lane")),
+                        arcLength,
+                        Number(owner, e, "ff_spd")
                     );
                     
-                    demoArc.SetArcCost(ArcCost(0, atof(arc_length), 0, 0));
+                    demoArc.SetArcCost(ArcCost(0, arcLength, 0, 0));
 
                     std::vector<int> availableLanes = {};
                     for (TiXmlElement* laneElem = e->FirstChildElement(); laneElem != nullptr;
                          laneElem = laneElem->NextSiblingElement())
                     {
+                        if (std::string(laneElem->Value()) != "lane")
+                            continue;
+                        const long long laneId = WholeNumber(owner, laneElem, "id");
+                        const std::string laneOwner = owner + " lane " + std::to_string(laneId);
                         bool isBlock = false;
                         for (TiXmlElement* segElem = laneElem->FirstChildElement(); segElem != nullptr;
                              segElem = segElem->NextSiblingElement())
@@ -265,17 +241,16 @@ ArcArr::ArcArr()
                             if (name == "line" && segElem->Attribute("init_point") && segElem->Attribute("end_point"))
                             {
                                 InputLaneLine line;
-                                line.InitPoint = atof(segElem->Attribute("init_point"));
-                                line.EndPoint = atof(segElem->Attribute("end_point"));
+                                line.InitPoint = Number(laneOwner, segElem, "init_point");
+                                line.EndPoint = Number(laneOwner, segElem, "end_point");
                                 line.Type = segElem->Attribute("type") ? segElem->Attribute("type") : "dashed";
-                                demoArc.PushRightLine(static_cast<int>(atol(laneElem->Attribute("id"))), line);
+                                demoArc.PushRightLine(static_cast<int>(laneId), line);
                             }
                             else if (name == "segment")
                             {
-                                const char *end_point = segElem->Attribute("end_point");
-                                const char *block = segElem->Attribute("block");
-
-                                if (strcmp(block, "True") == 0 && std::abs(atof(end_point) - atof(arc_length)) < 3)
+                                const char *block = RequiredAttribute(laneOwner, segElem, "block");
+                                if (strcmp(block, "True") == 0
+                                    && std::abs(Number(laneOwner, segElem, "end_point") - arcLength) < 3)
                                     isBlock = true;
                             }
                             else continue;
@@ -283,21 +258,20 @@ ArcArr::ArcArr()
 
                         if (!isBlock)
                         {
-                            const char *laneId = laneElem->Attribute("id");
                             const std::string laneAccessType = dedicated.AccessType(
-                                static_cast<std::size_t>(atoll(ArcId)),
-                                static_cast<std::size_t>(atoll(laneId)),
+                                static_cast<std::size_t>(arcId),
+                                static_cast<std::size_t>(laneId),
                                 laneElem->Attribute("laneAccessType"));
 
                             if (laneAccessType == "All") {
-                                availableLanes.push_back(static_cast<int>(atol(laneId)));
+                                availableLanes.push_back(static_cast<int>(laneId));
                             }
                             else {
-                                demoArc.PushPTLaneList(static_cast<int>(atol(laneId)));
-                                if (dedicated.IsStrict(static_cast<std::size_t>(atoll(ArcId)),
-                                                       static_cast<std::size_t>(atoll(laneId)),
+                                demoArc.PushPTLaneList(static_cast<int>(laneId));
+                                if (dedicated.IsStrict(static_cast<std::size_t>(arcId),
+                                                       static_cast<std::size_t>(laneId),
                                                        laneElem->Attribute("laneAccessType")))
-                                    demoArc.PushStrictLane(static_cast<int>(atol(laneId)));
+                                    demoArc.PushStrictLane(static_cast<int>(laneId));
                             }
                         }
                     }

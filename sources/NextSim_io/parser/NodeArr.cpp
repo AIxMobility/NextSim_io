@@ -12,6 +12,7 @@
 #include <algorithm>
 
 #include <NextSim_io/parser/NodeArr.hpp>
+#include <NextSim_io/parser/NetworkXmlAttributes.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -77,10 +78,14 @@ NodeArr::NodeArr()
                 const char *v2x = e2->Attribute("v2x");
                 const char *center = e2->Attribute("center");
                 
-                if (!nodeId)   throw std::runtime_error ("Element should have 'id' attribute");
-                if (!nodeType)   throw std::runtime_error ("Element should have 'type' attribute");
-                if (!numConnection)   throw std::runtime_error ("Element should have 'num_connection' attribute");
-                if (!numPort)   throw std::runtime_error ("Element should have 'num_port' attribute");
+                if (!nodeId)   throw MissingAttribute("", e2, "id");
+                if (!nodeType)   throw MissingAttribute(std::string("node ") + nodeId, e2, "type");
+                if (!numConnection)   throw MissingAttribute(std::string("node ") + nodeId, e2, "num_connection");
+                if (!numPort)   throw MissingAttribute(std::string("node ") + nodeId, e2, "num_port");
+                const std::string nodeOwner = std::string("node ") + nodeId;
+                const long nodeIdValue = static_cast<long>(WholeNumber(nodeOwner, e2, "id"));
+                const int numConnectionValue = static_cast<int>(WholeNumber(nodeOwner, e2, "num_connection"));
+                const int numPortValue = static_cast<int>(WholeNumber(nodeOwner, e2, "num_port"));
                 if (!v2x)   v2x = "";
 
                 std::string v2xText = v2x;
@@ -103,9 +108,9 @@ NodeArr::NodeArr()
                     const char *direction = "";
                     const char *portType = element->Attribute("type");
 
-                    if (!link_id)   throw std::runtime_error ("Element should have 'link_id' attribute");
+                    if (!link_id)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "link_id");
                     // if (!direction)   throw std::runtime_error ("Element should have 'direction' attribute");
-                    if (!portType)   throw std::runtime_error ("Element should have 'type' attribute");
+                    if (!portType)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "type");
 
                     if (!strcmp (portType, "in"))
                     {
@@ -113,7 +118,7 @@ NodeArr::NodeArr()
                     }
 
                     port single_link(
-                        atol(link_id),
+                        static_cast<long>(WholeNumber("node " + std::to_string(targetNode.GetId()), element, "link_id")),
                         atoi(direction),
                         temp);
 
@@ -126,23 +131,19 @@ NodeArr::NodeArr()
                     const char *from_lane = element->Attribute("from_lane");
                     const char *to_link = element->Attribute("to_link");
                     const char *to_lane = element->Attribute("to_lane");
-                    const char *priority = element->Attribute("priority");
                     const char *turning = element->Attribute("turning");
                     const char *length = element->Attribute("length");
-                    const char *width = element->Attribute("width");
                     const char *ffspeed = element->Attribute("ff_spd");
                     const char *shape = element->Attribute("shape");
 
-                    if (!connectionId)   throw std::runtime_error ("Element should have 'id' attribute");
-                    if (!from_link)   throw std::runtime_error ("Element should have 'from_link' attribute");
-                    if (!from_lane)   throw std::runtime_error ("Element should have 'from_lane' attribute");
-                    if (!to_link)   throw std::runtime_error ("Element should have 'to_link' attribute");
-                    if (!to_lane)   throw std::runtime_error ("Element should have 'to_lane' attribute");
-                    if (!turning)   throw std::runtime_error ("Element should have 'turning' attribute");
-                    if (!priority)   priority = "1";
-                    if (!length)   throw std::runtime_error ("Element should have 'length' attribute");
-                    if (!width)   width = "3.5";
-                    if (!ffspeed)   throw std::runtime_error ("Element should have 'ff_spd' attribute");
+                    if (!connectionId)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "id");
+                    if (!from_link)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "from_link");
+                    if (!from_lane)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "from_lane");
+                    if (!to_link)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "to_link");
+                    if (!to_lane)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "to_lane");
+                    if (!turning)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "turning");
+                    if (!length)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "length");
+                    if (!ffspeed)   throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "ff_spd");
 
                     const char *connShape = element->Attribute("shape");
                     std::string shapeStr;
@@ -151,20 +152,21 @@ NodeArr::NodeArr()
                     }
                     else
                     {
-                        throw std::runtime_error ("Element should have 'shape' attribute");
+                        throw MissingAttribute("node " + std::to_string(targetNode.GetId()), element, "shape");
                     }
 
+                    const std::string owner = "node " + std::to_string(targetNode.GetId());
                     connection single_connection(
-                        atol(connectionId),
-                        atol(from_link),
-                        atol(from_lane),
-                        atol(to_link),
-                        atol(to_lane),
+                        static_cast<long>(WholeNumber(owner, element, "id")),
+                        static_cast<long>(WholeNumber(owner, element, "from_link")),
+                        static_cast<long>(WholeNumber(owner, element, "from_lane")),
+                        static_cast<long>(WholeNumber(owner, element, "to_link")),
+                        static_cast<long>(WholeNumber(owner, element, "to_lane")),
                         turning,
-                        atof(priority),
-                        atof(length),
-                        atof(width),
-                        atof(ffspeed),
+                        NumberOr(owner, element, "priority", 1.0),
+                        Number(owner, element, "length"),
+                        NumberOr(owner, element, "width", 3.5),
+                        Number(owner, element, "ff_spd"),
                         ParseShapePoints(shape));
 
                     targetNode.pushConnection(single_connection);
@@ -190,9 +192,9 @@ NodeArr::NodeArr()
                 {
                     InputNode single_node(
                         0,
-                        atol(nodeId),
-                        atoi(numConnection),
-                        atoi(numPort),
+                        nodeIdValue,
+                        numConnectionValue,
+                        numPortValue,
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
@@ -209,9 +211,9 @@ NodeArr::NodeArr()
                 {
                     InputNode single_node(
                         1,
-                        atol(nodeId),
-                        atoi(numConnection),
-                        atoi(numPort),
+                        nodeIdValue,
+                        numConnectionValue,
+                        numPortValue,
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
@@ -228,9 +230,9 @@ NodeArr::NodeArr()
                 {
                     InputNode single_node(
                         2, 
-                        atol(nodeId),
-                        atoi(numConnection),
-                        atoi(numPort),
+                        nodeIdValue,
+                        numConnectionValue,
+                        numPortValue,
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
@@ -247,9 +249,9 @@ NodeArr::NodeArr()
                 {
                     InputNode single_node(
                         3,
-                        atol(nodeId),
-                        atoi(numConnection),
-                        atoi(numPort),
+                        nodeIdValue,
+                        numConnectionValue,
+                        numPortValue,
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
@@ -266,9 +268,9 @@ NodeArr::NodeArr()
                 {
                     InputNode single_node(
                         4, 
-                        atol(nodeId), 
+                        nodeIdValue, 
                         -1,
-                        atoi(numPort),
+                        numPortValue,
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
@@ -284,9 +286,9 @@ NodeArr::NodeArr()
                 {
                     InputNode single_node(
                         5, 
-                        atol(nodeId), 
+                        nodeIdValue, 
                         -1,
-                        atoi(numPort),
+                        numPortValue,
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});

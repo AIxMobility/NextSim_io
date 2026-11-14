@@ -17,6 +17,7 @@
 
 #include <NextSim_io/parser/DedicatedLaneArr.hpp>
 #include <NextSim_io/parser/LinkArr.hpp>
+#include <NextSim_io/parser/NetworkXmlAttributes.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -75,19 +76,21 @@ LinkArr::LinkArr()
                     const char *stop_line = e->Attribute("stop_line");
                     const char *linkShape = e->Attribute("shape");
 
-                    if (!linkId)   throw std::runtime_error ("Element should have 'id' attribute");
-                    if (!num_lane)   throw std::runtime_error ("Element should have 'num_lane' attribute");
-                    if (!linkLength)   throw std::runtime_error ("Element should have 'length' attribute");
-                    if (!width)   throw std::runtime_error ("Element should have 'width' attribute");
-                    if (!stop_line)   throw std::runtime_error ("Element should have 'stop_line' attribute");
+                    if (!linkId)   throw MissingAttribute("", e, "id");
+                    if (!num_lane)   throw MissingAttribute(std::string("link ") + linkId, e, "num_lane");
+                    if (!linkLength)   throw MissingAttribute(std::string("link ") + linkId, e, "length");
+                    if (!width)   throw MissingAttribute(std::string("link ") + linkId, e, "width");
+                    if (!stop_line)   throw MissingAttribute(std::string("link ") + linkId, e, "stop_line");
 
+                    const std::string linkOwner = std::string("link ") + linkId;
+                    const double linkLengthValue = Number(linkOwner, e, "length");
                     InputLink demoLink(
                         static_cast<std::size_t>(
-                            atoll(linkId)),
-                            atoi(num_lane),
-                            atof(linkLength),
-                            atof(width),
-                            atof(stop_line));
+                            WholeNumber(linkOwner, e, "id")),
+                            static_cast<int>(WholeNumber(linkOwner, e, "num_lane")),
+                            linkLengthValue,
+                            Number(linkOwner, e, "width"),
+                            Number(linkOwner, e, "stop_line"));
 
                     demoLink.SetShapePoints(ParseShapePoints(linkShape));
 
@@ -104,26 +107,27 @@ LinkArr::LinkArr()
                     const char *minSpd = e->Attribute("min_spd");  // km/h
                     const char *type = e->Attribute("type");
 
-                    if (!ffspeed)   throw std::runtime_error ("Element should have 'ffspeed' attribute");
-                    if (!qmax)   throw std::runtime_error ("Element should have 'qmax' attribute");
-                    if (!waveSpd)   throw std::runtime_error ("Element should have 'waveSpd' attribute");
-                    if (!maxVeh)   throw std::runtime_error ("Element should have 'maxVeh' attribute");
-                    if (!from_node)   throw std::runtime_error ("Element should have 'from_node' attribute");
-                    if (!to_node)   throw std::runtime_error ("Element should have 'to_node' attribute");
-                    if (!maxSpd)   throw std::runtime_error ("Element should have 'max_spd' attribute");
-                    if (!minSpd)   throw std::runtime_error ("Element should have 'min_spd' attribute");
-                    if (!type)   throw std::runtime_error ("Element should have 'type' attribute");
+                    if (!ffspeed)   throw MissingAttribute(std::string("link ") + linkId, e, "ff_spd");
+                    if (!qmax)   throw MissingAttribute(std::string("link ") + linkId, e, "qmax");
+                    if (!waveSpd)   throw MissingAttribute(std::string("link ") + linkId, e, "wave_spd");
+                    if (!maxVeh)   throw MissingAttribute(std::string("link ") + linkId, e, "max_veh");
+                    if (!from_node)   throw MissingAttribute(std::string("link ") + linkId, e, "from_node");
+                    if (!to_node)   throw MissingAttribute(std::string("link ") + linkId, e, "to_node");
+                    if (!maxSpd)   throw MissingAttribute(std::string("link ") + linkId, e, "max_spd");
+                    if (!minSpd)   throw MissingAttribute(std::string("link ") + linkId, e, "min_spd");
+                    if (!type)   throw MissingAttribute(std::string("link ") + linkId, e, "type");
 
-                    demoLink.freeFlowSpeed = std::atof(ffspeed);
-                    demoLink.qMax = std::atof(qmax);
-                    demoLink.waveSpeed = std::atof(waveSpd);
-                    demoLink.maxVehicle = std::atoi(maxVeh);
+                    demoLink.freeFlowSpeed = Number(linkOwner, e, "ff_spd");
+                    demoLink.qMax = Number(linkOwner, e, "qmax");
+                    demoLink.waveSpeed = Number(linkOwner, e, "wave_spd");
+                    // max_veh is written with decimals (length x lanes / jam spacing); it is cut to a whole count
+                    demoLink.maxVehicle = static_cast<int>(Number(linkOwner, e, "max_veh"));
                     demoLink.SetFromNode(
-                        ((std::size_t)atoll(from_node)));
+                        static_cast<std::size_t>(WholeNumber(linkOwner, e, "from_node")));
                     demoLink.SetToNode(
-                        ((std::size_t)atoll(to_node)));
-                    demoLink.maxSpeed = std::atof(maxSpd);
-                    demoLink.minSpeed = std::atof(minSpd);
+                        static_cast<std::size_t>(WholeNumber(linkOwner, e, "to_node")));
+                    demoLink.maxSpeed = Number(linkOwner, e, "max_spd");
+                    demoLink.minSpeed = Number(linkOwner, e, "min_spd");
                     demoLink.SetType(type);
 
                     // save lane infos for each link
@@ -141,20 +145,21 @@ LinkArr::LinkArr()
                             const char *laneAccessType = ele->Attribute("laneAccessType");
                             const char *laneShape = ele->Attribute("shape");
                             
-                            if (!left_lane_id)   throw std::runtime_error ("Element should have 'left_lane_id' attribute");
-                            if (!right_lane_id)   throw std::runtime_error ("Element should have 'right_lane_id' attribute");
-                            if (!laneId)   throw std::runtime_error ("Element should have 'id' attribute");
-                            if (!num_cell)   throw std::runtime_error ("Element should have 'num_cell' attribute");
+                            if (!left_lane_id)   throw MissingAttribute(std::string("link ") + linkId, ele, "left_lane_id");
+                            if (!right_lane_id)   throw MissingAttribute(std::string("link ") + linkId, ele, "right_lane_id");
+                            if (!laneId)   throw MissingAttribute(std::string("link ") + linkId, ele, "id");
+                            if (!num_cell)   throw MissingAttribute(std::string("link ") + linkId, ele, "num_cell");
                             if (!laneAccessType)   laneAccessType = "All";  // default value
                             
                             auto shapePoints = ParseShapePoints(laneShape);
 
+                            // left_lane_id / right_lane_id are "None" at the edges, read as 0 as before
                             InputLane demoLane(
-                                (std::size_t)atoll(laneId),
+                                static_cast<std::size_t>(WholeNumber(linkOwner, ele, "id")),
                                 (std::size_t)atoll(left_lane_id),
                                 (std::size_t)atoll(right_lane_id),
                                 laneAccessType,
-                                atoi(num_cell),
+                                static_cast<int>(WholeNumber(linkOwner, ele, "num_cell")),
                                 shapePoints);
                             if (dedicated.HasFile())
                             {
@@ -192,14 +197,15 @@ LinkArr::LinkArr()
                                     const char *offset = e_lane->Attribute("offset");
                                     const char *cellLength = e_lane->Attribute("length");
                                     
-                                    if (!cellId)   throw std::runtime_error ("Element should have 'id' attribute");
-                                    if (!offset)   throw std::runtime_error ("Element should have 'offset' attribute");
-                                    if (!cellLength)   throw std::runtime_error ("Element should have 'length' attribute");
+                                    if (!cellId)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "id");
+                                    if (!offset)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "offset");
+                                    if (!cellLength)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "length");
 
+                                    const std::string laneOwner = linkOwner + " lane " + laneId;
                                     InputCell demoCell(
-                                        (std::size_t)atoll(cellId),
-                                        atof(offset),
-                                        atof(cellLength));
+                                        static_cast<std::size_t>(WholeNumber(laneOwner, e_lane, "id")),
+                                        Number(laneOwner, e_lane, "offset"),
+                                        Number(laneOwner, e_lane, "length"));
                                     SetCellAttrs(demoLink, demoCell);
                                     demoLane.PushCell(demoCell);
                                 }
@@ -211,25 +217,26 @@ LinkArr::LinkArr()
                                     const char *end_point = e_lane->Attribute("end_point");
                                     const char *block = e_lane->Attribute("block");
                                     
-                                    if (!segmentId)   throw std::runtime_error ("Element should have 'id' attribute");
-                                    if (!init_point)   throw std::runtime_error ("Element should have 'init_point' attribute");
-                                    if (!end_point)   throw std::runtime_error ("Element should have 'end_point' attribute");
-                                    if (!block)   throw std::runtime_error ("Element should have 'block' attribute");
+                                    if (!segmentId)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "id");
+                                    if (!init_point)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "init_point");
+                                    if (!end_point)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "end_point");
+                                    if (!block)   throw MissingAttribute(std::string("link ") + linkId + " lane " + laneId, e_lane, "block");
 
                                     bool blocked = a_to_bool(block);
 
+                                    const std::string laneOwner = linkOwner + " lane " + laneId;
                                     InputSegment demoSegment(
-                                        (std::size_t)atoll(segmentId),
+                                        static_cast<std::size_t>(WholeNumber(laneOwner, e_lane, "id")),
                                         blocked,
-                                        atof(init_point),
-                                        atof(end_point));
+                                        Number(laneOwner, e_lane, "init_point"),
+                                        Number(laneOwner, e_lane, "end_point"));
                                     demoLane.PushSegment(demoSegment);
                                 }
 
                                 else if (elementName == "line")
                                 {
                                     demoLane.PushRightLine(ParseLaneLine(
-                                        e_lane, linkId, laneId, right_lane_id, atof(linkLength)));
+                                        e_lane, linkId, laneId, right_lane_id, linkLengthValue));
                                 }
                             }
                             CheckLaneLinesDoNotOverlap(demoLane, linkId, laneId);
@@ -326,9 +333,10 @@ InputLaneLine ParseLaneLine(const TiXmlElement* e, const char* linkId, const cha
                   && std::string(type) != "dashed_solid" && std::string(type) != "solid_dashed"))
         throw std::runtime_error(where + "type should be dashed, solid, dashed_solid or solid_dashed, got '"
                                  + (type ? type : "") + "'");
+    const std::string owner = std::string("link ") + linkId + " lane " + laneId;
     InputLaneLine line;
-    line.InitPoint = atof(init);
-    line.EndPoint = atof(end);
+    line.InitPoint = Number(owner, e, "init_point");
+    line.EndPoint = Number(owner, e, "end_point");
     line.Type = type;
     // Link lengths are rounded in network.xml; allow a few centimetres past the end.
     if (!(line.InitPoint >= 0.0) || !(line.EndPoint > line.InitPoint) || line.EndPoint > linkLength + 0.05)
