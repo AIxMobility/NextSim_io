@@ -93,6 +93,12 @@ NodeArr::NodeArr()
                                [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
                 const bool v2xEnabled = (v2xText == "on" || v2xText == "true" || v2xText == "1");
 
+                // keep_clear: a box junction (정차금지지대) - no vehicle may stop inside it.
+                std::string keepClearText = e2->Attribute("keep_clear") ? e2->Attribute("keep_clear") : "";
+                std::transform(keepClearText.begin(), keepClearText.end(), keepClearText.begin(),
+                               [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+                const bool keepClear = (keepClearText == "true" || keepClearText == "1" || keepClearText == "on");
+
                 double x = 0, y = 0;
                 if (center)
                 {
@@ -198,6 +204,7 @@ NodeArr::NodeArr()
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
+                    single_node.SetKeepClear(keepClear);
                     parseNodeChildren(e2, single_node, true);
                     m_nodes.push_back(single_node);
                     m_normalNodes.push_back(single_node);
@@ -217,6 +224,7 @@ NodeArr::NodeArr()
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
+                    single_node.SetKeepClear(keepClear);
                     parseNodeChildren(e2, single_node, true);
                     m_nodes.push_back(single_node);
                     m_intersectionNodes.push_back(single_node);
@@ -236,6 +244,7 @@ NodeArr::NodeArr()
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
+                    single_node.SetKeepClear(keepClear);
                     parseNodeChildren(e2, single_node, true);
                     m_nodes.push_back(single_node);
                     m_intersectionNodes.push_back(single_node);
@@ -255,6 +264,7 @@ NodeArr::NodeArr()
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
+                    single_node.SetKeepClear(keepClear);
                     parseNodeChildren(e2, single_node, true);
                     m_nodes.push_back(single_node);
                     m_intersectionNodes.push_back(single_node);
@@ -274,6 +284,7 @@ NodeArr::NodeArr()
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
+                    single_node.SetKeepClear(keepClear);
                     parseNodeChildren(e2, single_node, false);
 
                     m_nodes.push_back(single_node);
@@ -292,6 +303,7 @@ NodeArr::NodeArr()
                         v2xEnabled);
 
                     single_node.SetGlobalPos({x, y});
+                    single_node.SetKeepClear(keepClear);
                     parseNodeChildren(e2, single_node, true);
                     m_nodes.push_back(single_node);
                     m_garageNodes.push_back(single_node);

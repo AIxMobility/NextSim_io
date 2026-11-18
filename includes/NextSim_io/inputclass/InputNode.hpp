@@ -112,6 +112,13 @@ public:
     bool GetV2XActive() const { return m_v2xActive; }
 
     /**
+     * @details Whether the junction is a box junction (정차금지지대):
+     * vehicles may not stop inside it
+    */
+    bool GetKeepClear() const { return m_keepClear; }
+    void SetKeepClear(bool keepClear) { m_keepClear = keepClear; }
+
+    /**
      * @details Get signal cycle
      * @return Signal cycle [s]
     */
@@ -231,6 +238,11 @@ private:
      * @details Whether V2X is active or not
     */
     bool m_v2xActive;
+
+    /**
+     * @details Box junction: no stopping inside
+    */
+    bool m_keepClear = false;
 
     /**
      * @details Vector of connected links
