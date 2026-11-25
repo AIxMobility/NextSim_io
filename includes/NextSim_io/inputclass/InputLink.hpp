@@ -18,6 +18,22 @@
 namespace NextSimIO
 {
 /**
+ * @brief A U-turn zone on a link: the stretch of centre line (start..end, metres from the
+ * link start) where vehicles in the leftmost lane may turn into the twin link ToLink,
+ * arriving between ToStart and ToEnd (metres from ToLink's start; ToStart is opposite Start).
+ */
+struct InputUTurn
+{
+    std::size_t Id = 0;
+    std::size_t ToLink = 0;
+    double Start = 0.0;
+    double End = 0.0;
+    double ToStart = 0.0;
+    double ToEnd = 0.0;
+    std::string Condition = "Always";  // Always | WithLeft
+};
+
+/**
  * @class InputLink
  * @brief Class for each link information
 */
@@ -197,6 +213,10 @@ public:
         return m_shapePoints;
     }
 
+    void PushUTurn(const InputUTurn& uturn) { m_uturns.push_back(uturn); }
+
+    [[nodiscard]] const std::vector<InputUTurn>& GetUTurns() const { return m_uturns; }
+
 private:
 
     /**
@@ -243,6 +263,8 @@ private:
      * @details Vector of number of cells of each lane in order
     */
     std::vector<int> m_laneNumCellVector;
+
+    std::vector<InputUTurn> m_uturns;
 };
 } // namespace NextSimIO
 

@@ -136,7 +136,24 @@ LinkArr::LinkArr()
                          ele != nullptr; ele = ele->NextSiblingElement())
                     {
                         std::string elemName3 = ele->Value();
-                        if (elemName3 == "lane")
+                        if (elemName3 == "uturn")
+                        {
+                            InputUTurn uturn;
+                            uturn.Id = static_cast<std::size_t>(WholeNumber(linkOwner, ele, "id"));
+                            uturn.ToLink = static_cast<std::size_t>(WholeNumber(linkOwner, ele, "to_link"));
+                            uturn.Start = Number(linkOwner, ele, "start");
+                            uturn.End = Number(linkOwner, ele, "end");
+                            uturn.ToStart = Number(linkOwner, ele, "to_start");
+                            uturn.ToEnd = Number(linkOwner, ele, "to_end");
+                            if (const char* condition = ele->Attribute("condition"); condition && *condition)
+                                uturn.Condition = condition;
+                            if (uturn.Condition != "Always" && uturn.Condition != "WithLeft")
+                                throw std::runtime_error("network.xml: " + linkOwner + ": <uturn> condition must be Always or WithLeft, not \"" + uturn.Condition + "\"");
+                            if (!(uturn.Start < uturn.End) || uturn.Start < 0.0 || uturn.End > linkLengthValue + 0.01)
+                                throw std::runtime_error("network.xml: " + linkOwner + ": <uturn> start..end must lie inside the link, start before end");
+                            demoLink.PushUTurn(uturn);
+                        }
+                        else if (elemName3 == "lane")
                         {
                             const char *left_lane_id = ele->Attribute("left_lane_id");
                             const char *right_lane_id = ele->Attribute("right_lane_id");
