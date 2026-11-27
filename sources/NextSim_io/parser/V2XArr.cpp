@@ -13,6 +13,10 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <cmath>
+#include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace NextSimIO
 {
@@ -54,12 +58,29 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
         return;
     }
 
-    auto readMsgConfig = [](const rapidjson::Value& parent, const char* key, MsgConfig& target) {
+    // "latency" [s] and "lossRate" (0-1) of one message type; absent keys keep 0 (no delay, no loss)
+    auto readDelivery = [](const rapidjson::Value& value, const char* name, InputMsgDelivery& target) {
+        auto number = [&](const char* key, double& out) {
+            if (!value.HasMember(key)) return;
+            if (!value[key].IsNumber())
+                throw std::runtime_error(std::string("config_v2x.json ") + name + "." + key + " must be a number");
+            out = value[key].GetDouble();
+        };
+        number("latency", target.latency);
+        number("lossRate", target.lossRate);
+        if (!std::isfinite(target.latency) || target.latency < 0.0)
+            throw std::runtime_error(std::string("config_v2x.json ") + name + ".latency must be >= 0 seconds");
+        if (!(target.lossRate >= 0.0 && target.lossRate <= 1.0))
+            throw std::runtime_error(std::string("config_v2x.json ") + name + ".lossRate must be within [0, 1]");
+    };
+
+    auto readMsgConfig = [&readDelivery](const rapidjson::Value& parent, const char* key, MsgConfig& target) {
         if (!parent.HasMember(key)) return;
         const auto& value = parent[key];
         if (!value.IsObject()) return;
         if (value.HasMember("active")) target.active = value["active"].GetBool();
         if (value.HasMember("interval")) target.interval = value["interval"].GetInt();
+        readDelivery(value, key, target.delivery);
     };
 
     auto readResponseTime = [](const rapidjson::Value& parent,
@@ -142,6 +163,11 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
             if (scenario.HasMember("startTime") && scenario["startTime"].IsNumber()) info.startTime = scenario["startTime"].GetDouble();
             if (scenario.HasMember("endTime") && scenario["endTime"].IsNumber()) info.endTime = scenario["endTime"].GetDouble();
             if (scenario.HasMember("repeatInterval") && scenario["repeatInterval"].IsNumber()) info.repeatInterval = scenario["repeatInterval"].GetDouble();
+            // Optional; an invalid value rejects the rule below.
+            if (scenario.HasMember("applyFrom")) info.applyFrom = scenario["applyFrom"].IsString() ? scenario["applyFrom"].GetString() : "";
+            for (auto [key, field] : {std::pair<const char*, double*>{"applyDecel", &info.applyDecel},
+                                      {"rampDecel", &info.rampDecel}, {"rampAccel", &info.rampAccel}})
+                if (scenario.HasMember(key)) *field = scenario[key].IsNumber() ? scenario[key].GetDouble() : -1.0;
 
             if (scenario.HasMember("target") && scenario["target"].IsObject())
             {
@@ -155,6 +181,8 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
 
             const bool validType = info.type == "Advisory" || info.type == "Mandatory";
             const bool validAction = info.action == "Speed" || info.action == "LaneChange";
+            const bool validApplyFrom = info.applyFrom == "reception" || info.applyFrom == "sectionStart" ||
+                                        (info.applyFrom == "decelDistance" && info.action == "Speed");
             const bool validValues = info.id > 0 &&
                                      (info.action != "LaneChange" ||
                                       (info.targetLane >= 0 && !info.target.link.empty() &&
@@ -167,7 +195,9 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
                                      info.repeatInterval >= 0.0 &&
                                      info.target.startPos >= 0.0 &&
                                      info.target.endPos >= info.target.startPos &&
-                                     info.target.upstreamDistance >= 0.0;
+                                     info.target.upstreamDistance >= 0.0 &&
+                                     validApplyFrom && info.applyDecel >= 0.0 &&
+                                     info.rampDecel >= 0.0 && info.rampAccel >= 0.0;
             if (!validType || !validAction || !validValues)
             {
                 std::cerr << "[Guide Log][Config] Invalid GuideScenario ignored." << std::endl;
@@ -183,7 +213,17 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
         if (guide.HasMember("type") && guide["type"].IsString()) config.guide.type = guide["type"].GetString();
         if (guide.HasMember("targetSpeed") && guide["targetSpeed"].IsNumber()) config.guide.targetSpeed = guide["targetSpeed"].GetDouble();
         if (guide.HasMember("complianceRate") && guide["complianceRate"].IsNumber()) config.guide.complianceRate = guide["complianceRate"].GetDouble();
-        if (guide.HasMember("randomSeed") && guide["randomSeed"].IsUint()) config.guide.randomSeed = guide["randomSeed"].GetUint();
+        // Explicit non-negative integer: fixed Guide seed. Absent or "run": the run seed.
+        if (guide.HasMember("randomSeed"))
+        {
+            const auto& seed = guide["randomSeed"];
+            if (seed.IsUint()) config.guide.randomSeed = seed.GetUint();
+            else if (!(seed.IsString() && std::string(seed.GetString()) == "run"))
+                std::cerr << "[Guide Log][Config] Guide.randomSeed must be a non-negative integer or \"run\"; "
+                             "the run seed is used." << std::endl;
+        }
+        if (guide.HasMember("armGuideSpeedCap") && guide["armGuideSpeedCap"].IsBool())
+            config.guide.armGuideSpeedCap = guide["armGuideSpeedCap"].GetBool();
         if (guide.HasMember("responseTime") && guide["responseTime"].IsObject())
         {
             const auto& responseTime = guide["responseTime"];
@@ -214,6 +254,8 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
     {
         const rapidjson::Value& v2xConfig = doc["V2XConfig"];
         if (v2xConfig.HasMember("V2IRange")) config.v2iRange = v2xConfig["V2IRange"].GetDouble();
+        if (v2xConfig.HasMember("MessageRecord") && v2xConfig["MessageRecord"].IsBool())
+            config.messageRecord = v2xConfig["MessageRecord"].GetBool();
         readMsgConfig(v2xConfig, "V2XDebugLog", config.debugLog);
     }
 
@@ -237,10 +279,14 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
             }
             if (collisionWarn.HasMember("DRACThreshold")) config.collisionWarn.DRACThreshold = collisionWarn["DRACThreshold"].GetDouble();
             if (collisionWarn.HasMember("interval")) config.collisionWarn.interval = collisionWarn["interval"].GetInt();
+            readDelivery(collisionWarn, "CollisionWarn", config.collisionWarn.delivery);
         }
 
         if (msg.HasMember("Guide") && msg["Guide"].IsObject())
+        {
             readGuide(msg["Guide"]);
+            readDelivery(msg["Guide"], "Guide", config.guideDelivery);
+        }
         readGuideResponses(msg);
         readGuideScenarios(msg);
     }

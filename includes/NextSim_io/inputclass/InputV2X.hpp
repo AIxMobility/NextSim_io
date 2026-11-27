@@ -10,19 +10,31 @@
 #ifndef INPUTV2X_HPP
 #define INPUTV2X_HPP
 
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace NextSimIO
 {
 /**
+ * @struct InputMsgDelivery
+ * @brief Delivery model of one V2X message type: "latency" [s] and "lossRate" (0-1)
+ */
+struct InputMsgDelivery
+{
+    double latency = 0.0;  // seconds from send to the receiver's inbox
+    double lossRate = 0.0; // probability that one delivery to one receiver is lost
+};
+
+/**
  * @struct MsgConfig
- * @brief Common on/off and interval settings for one V2X message category
+ * @brief Common on/off, interval and delivery settings for one V2X message category
  */
 struct MsgConfig
 {
     bool active = false;
     int interval = 1; // seconds
+    InputMsgDelivery delivery;
 };
 
 struct InputGuideResponseTimeInfo
@@ -47,7 +59,10 @@ struct InputGuideInfo
     std::string type = "Advisory";
     double targetSpeed = 0.0;
     double complianceRate = 1.0;
-    unsigned int randomSeed = 42;
+    /** Guide.randomSeed when the config gives one (non-negative integer); empty (absent or "run") = follow the run seed */
+    std::optional<unsigned int> randomSeed;
+    /** Experimental, default off: ARM never exceeds a Guide target speed (Guide.armGuideSpeedCap) */
+    bool armGuideSpeedCap = false;
     InputGuideResponseTimeInfo advisoryResponseTime{"Normal", 2.5, 1.5, 0.8, 0.4};
     InputGuideResponseTimeInfo mandatoryResponseTime{"Normal", 0.8, 0.5, 0.2, 0.15};
     InputGuideResponseInfo hdvResponse{0.7,
@@ -78,6 +93,11 @@ struct InputGuideScenarioInfo
     double startTime = 0.0;
     double endTime = 0.0;
     double repeatInterval = 0.0;
+    /** "reception" (default), "decelDistance" (Speed only) or "sectionStart" */
+    std::string applyFrom = "reception";
+    double applyDecel = 0.0; // m/s^2, decelDistance braking rate; 0 = rampDecel, else the vehicle's deceleration
+    double rampDecel = 0.0;  // m/s^2, commanded-speed fall rate; 0 = step change
+    double rampAccel = 0.0;  // m/s^2, commanded-speed rise rate; 0 = step change
     InputGuideTargetInfo target;
 };
 
@@ -88,6 +108,8 @@ struct InputGuideScenarioInfo
 struct InputV2XConfig
 {
     double v2iRange = 300.0;
+    /** V2XConfig.MessageRecord: write every delivery attempt to the V2XMessage result table */
+    bool messageRecord = true;
     MsgConfig debugLog;
     MsgConfig position;
     MsgConfig trafficInfo;
@@ -95,6 +117,8 @@ struct InputV2XConfig
     MsgConfig roadEvent;
     MsgConfig speedLimit;
     InputGuideInfo guide;
+    /** V2XMessage.Guide.latency / lossRate */
+    InputMsgDelivery guideDelivery;
     std::vector<InputGuideScenarioInfo> guideScenarios;
 
     /**
@@ -106,6 +130,7 @@ struct InputV2XConfig
         double rtorRange = 50.0;      // m
         double DRACThreshold = 3.4;   // m/s^2
         int interval = 1;             // seconds
+        InputMsgDelivery delivery;
     } collisionWarn;
 };
 
