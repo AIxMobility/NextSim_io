@@ -174,6 +174,33 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
                 const auto& target = scenario["target"];
                 info.target.link = readIntArray(target, "link");
                 info.target.lane = readIntArray(target, "lane");
+                if (target.HasMember("laneMap"))
+                {
+                    if (!target["laneMap"].IsArray())
+                        throw std::runtime_error("Guide target.laneMap must be an array");
+                    for (const auto& entry : target["laneMap"].GetArray())
+                    {
+                        if (!entry.IsObject() || !entry.HasMember("link") || !entry["link"].IsInt() ||
+                            !entry.HasMember("toLane") || !entry["toLane"].IsInt() ||
+                            entry["toLane"].GetInt() < 0 || !entry.HasMember("lanes") ||
+                            !entry["lanes"].IsArray() || entry["lanes"].Empty())
+                            throw std::runtime_error("Invalid Guide target.laneMap entry");
+                        InputGuideLaneMapEntry mapped;
+                        mapped.link = entry["link"].GetInt();
+                        mapped.toLane = entry["toLane"].GetInt();
+                        for (const auto& lane : entry["lanes"].GetArray())
+                        {
+                            if (!lane.IsInt() || lane.GetInt() < 0 ||
+                                std::find(mapped.lanes.begin(), mapped.lanes.end(), lane.GetInt()) != mapped.lanes.end())
+                                throw std::runtime_error("Invalid Guide target.laneMap lanes");
+                            mapped.lanes.push_back(lane.GetInt());
+                        }
+                        if (std::any_of(info.target.laneMap.begin(), info.target.laneMap.end(),
+                            [&](const auto& old) { return old.link == mapped.link; }))
+                            throw std::runtime_error("Duplicate Guide target.laneMap link");
+                        info.target.laneMap.push_back(std::move(mapped));
+                    }
+                }
                 if (target.HasMember("startPos") && target["startPos"].IsNumber()) info.target.startPos = target["startPos"].GetDouble();
                 if (target.HasMember("endPos") && target["endPos"].IsNumber()) info.target.endPos = target["endPos"].GetDouble();
                 if (target.HasMember("upstreamDistance") && target["upstreamDistance"].IsNumber()) info.target.upstreamDistance = target["upstreamDistance"].GetDouble();
@@ -186,9 +213,7 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
             const bool validValues = info.id > 0 &&
                                      (info.action != "LaneChange" ||
                                       (info.targetLane >= 0 && !info.target.link.empty() &&
-                                       !info.target.lane.empty() &&
-                                       std::find(info.target.lane.begin(), info.target.lane.end(),
-                                                 info.targetLane) == info.target.lane.end())) &&
+                                       !info.target.lane.empty())) &&
                                      info.targetSpeed >= 0.0 &&
                                      info.startTime >= 0.0 &&
                                      info.endTime >= info.startTime &&
@@ -203,6 +228,9 @@ V2XArr::V2XArr(const std::filesystem::path& configPath,
                 std::cerr << "[Guide Log][Config] Invalid GuideScenario ignored." << std::endl;
                 continue;
             }
+            if (info.action == "LaneChange" &&
+                std::find(info.target.lane.begin(), info.target.lane.end(), info.targetLane) != info.target.lane.end())
+                std::cerr << "[Guide Log][Config] targetLane also belongs to source lanes; those vehicles keep their lane.\n";
 
             config.guideScenarios.push_back(info);
         }

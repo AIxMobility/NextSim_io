@@ -73,10 +73,18 @@ struct InputGuideInfo
         {"Normal", 0.2, 0.1, 0.05, 0.04}};
 };
 
+struct InputGuideLaneMapEntry
+{
+    int link = 0;
+    std::vector<int> lanes;
+    int toLane = -1;
+};
+
 struct InputGuideTargetInfo
 {
     std::vector<int> link;
     std::vector<int> lane;
+    std::vector<InputGuideLaneMapEntry> laneMap;
     double startPos = 0.0;
     double endPos = 0.0;
     double upstreamDistance = 0.0;
@@ -109,7 +117,7 @@ struct InputV2XConfig
 {
     double v2iRange = 300.0;
     /** V2XConfig.MessageRecord: write every delivery attempt to the V2XMessage result table */
-    bool messageRecord = true;
+    bool messageRecord = false;
     MsgConfig debugLog;
     MsgConfig position;
     MsgConfig trafficInfo;
