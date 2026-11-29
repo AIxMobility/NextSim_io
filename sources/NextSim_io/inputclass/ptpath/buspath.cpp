@@ -19,35 +19,39 @@ namespace Captain
 {
 buspath::buspath(const PTlineArr& ptlinesArr, const StationArr& stationsArr, const LinkArr& linksArr)
 {
+    // Link lengths by ID, read once for all lines (the first link of an ID
+    // counts, as a search from the front of the list would find it).
+    std::unordered_map<std::size_t, double> linkLengths;
+    const auto& links = linksArr.GetLinks();
+    linkLengths.reserve(links.size());
+    for (const auto& link : links) {
+        linkLengths.emplace(static_cast<std::size_t>(link.GetID()), link.length);
+    }
+
     for (const auto& PTline : ptlinesArr.GetBusLines()) {
         try {
-            BuildODMap(PTline, stationsArr, linksArr);
+            BuildODMap(PTline, stationsArr, linkLengths);
         } catch (const std::runtime_error& e) {
             std::cerr << "Error calculating OD for line " << PTline.GetID() << ": " << e.what() << std::endl;
         }
     }
 }
 
-void buspath::BuildODMap(const InputPTline& ptline, const StationArr& stationsArr, const LinkArr& linksArr)
+void buspath::BuildODMap(const InputPTline& ptline, const StationArr& stationsArr,
+                         const std::unordered_map<std::size_t, double>& linkLengths)
 {
     std::vector<LinkInfo> roadLinks;
     std::vector<StationInfo> roadStations;
 
     // 1. Link info processing 
     for (auto ptlink : ptline.GetLinkSeq()) {
-        const NextSimIO::InputLink* l = nullptr;
         std::size_t linkId = ptlink.GetID();
-        for (const auto& link : linksArr.GetLinks()) {
-            if (link.GetID() == linkId) {
-                l = &link;
-                break;
-            }
-        }
-        if (l == nullptr) {
+        const auto length = linkLengths.find(linkId);
+        if (length == linkLengths.end()) {
             std::cerr << "Warning: Invalid link ID: " << linkId << " in line " << ptline.GetID() << ". Skipping." << std::endl;
             continue;
         }
-        roadLinks.push_back({static_cast<int>(linkId), l->length});
+        roadLinks.push_back({static_cast<int>(linkId), length->second});
     }
 
     // 2. Station info processing
