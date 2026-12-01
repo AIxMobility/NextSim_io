@@ -17,6 +17,9 @@
 #include <NextSim_io/parser/PTlineArr.hpp>
 #include <NextSim_io/parser/StationArr.hpp>
 #include <NextSim_io/parser/LinkArr.hpp>
+#include <cstddef>
+#include <unordered_map>
+
 #include <NextSim_io/inputclass/InputPTline.hpp>
 
 using namespace NextSimIO;
@@ -70,9 +73,10 @@ private:
      * @brief Build OD map for a given public transit line
      * @param ptline The public transit line to process
      * @param stationsArr The station array containing station information
-     * @param linksArr The link array containing link information
+     * @param linkLengths Length of every road link by link ID
      */
-    void BuildODMap(const InputPTline& ptline, const StationArr& stationsArr, const LinkArr& linksArr);
+    void BuildODMap(const InputPTline& ptline, const StationArr& stationsArr,
+                    const std::unordered_map<std::size_t, double>& linkLengths);
     
     /** 
      * @struct StationInfo

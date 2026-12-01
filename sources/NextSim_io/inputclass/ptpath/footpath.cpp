@@ -13,6 +13,8 @@
 #include <map>
 #include <atomic>
 #include <algorithm>
+#include <functional>
+#include <unordered_map>
 
 #include <NextSim_io/inputclass/ptpath/footpath.hpp>
 #include <NextSim_io/tinyapi/tinystr.h>
@@ -242,6 +244,7 @@ void footpath::LoadFootpathNetwork() {
     // std::cout << "Total Footpath Edges (bidirectional): " << totalEdges << std::endl;
 
     m_isNetworkLoaded = true;
+    m_indexed = false;
 }
 
 NearestLinkPoint footpath::FindNearestFootpathLinkPoint(double x, double y) const {
@@ -323,10 +326,12 @@ NearestLinkPoint footpath::FindNearestFootpathLinkPoint(double x, double y) cons
 }
 
 void footpath::AddFootpathNode(const FootpathNode& node) {
+    m_indexed = false;
     m_footpathNodes[node.id] = node;
 }
 
 void footpath::AddFootpathEdge(const FootpathEdge& edge) {
+    m_indexed = false;
     m_footpathEdges[edge.from_node_id].push_back(edge);
 }
 
@@ -341,6 +346,7 @@ const FootpathNode& footpath::GetFootpathNode(const std::string& nodeId) const {
 }
 
 void footpath::RemoveTempNodesAndEdges() {
+    m_indexed = false;
     std::vector<std::string> tempNodeIdsToRemove;
     for (const auto& pair : m_footpathNodes) {
         if (pair.first.rfind("TEMP_NODE_", 0) == 0) {
@@ -436,74 +442,204 @@ double footpath::Dijkstra(const std::string& start_node_id, const std::string& e
     return -1.0;
 }
 
+std::size_t footpath::PointHash::operator()(const std::pair<double, double>& p) const noexcept {
+    const std::size_t a = std::hash<double>{}(p.first);
+    const std::size_t b = std::hash<double>{}(p.second);
+    return a ^ (b + 0x9e3779b97f4a7c15ULL + (a << 6) + (a >> 2));
+}
+
+void footpath::invalidateIndex() {
+    m_indexed = false;
+    m_nodeList.clear();
+    m_segments.clear();
+    m_outBegin.clear();
+    m_anchors.clear();
+    m_treeEntries = 0;
+}
+
+void footpath::ensureIndex() {
+    if (m_indexed) {
+        return;
+    }
+    invalidateIndex();
+
+    std::unordered_map<std::string, std::uint32_t> numberOf;
+    numberOf.reserve(m_footpathNodes.size());
+    m_nodeList.reserve(m_footpathNodes.size());
+    for (const auto& [id, node] : m_footpathNodes) {
+        numberOf.emplace(id, static_cast<std::uint32_t>(m_nodeList.size()));
+        m_nodeList.push_back(node);
+    }
+
+    // m_footpathEdges is keyed by the from node in the same order as
+    // m_footpathNodes, so the segments come out grouped by from node.
+    m_outBegin.assign(m_nodeList.size() + 1, 0);
+    for (const auto& [fromId, edges] : m_footpathEdges) {
+        const auto from = numberOf.find(fromId);
+        if (from == numberOf.end()) {
+            continue;
+        }
+        for (const auto& edge : edges) {
+            const auto to = numberOf.find(edge.to_node_id);
+            if (to == numberOf.end()) {
+                continue;
+            }
+            m_segments.push_back({from->second, to->second, edge.length});
+            ++m_outBegin[from->second + 1];
+        }
+    }
+    for (std::size_t n = 0; n < m_nodeList.size(); ++n) {
+        m_outBegin[n + 1] += m_outBegin[n];
+    }
+    m_indexed = true;
+}
+
+footpath::Anchor& footpath::anchorFor(const std::pair<double, double>& point) {
+    const auto cached = m_anchors.find(point);
+    if (cached != m_anchors.end()) {
+        return cached->second;
+    }
+
+    // Same search as FindNearestFootpathLinkPoint: the first segment met at
+    // the smallest distance wins.
+    Anchor anchor;
+    double best = std::numeric_limits<double>::max();
+    const double x = point.first;
+    const double y = point.second;
+    for (const Segment& segment : m_segments) {
+        const FootpathNode& p1 = m_nodeList[segment.from];
+        const FootpathNode& p2 = m_nodeList[segment.to];
+        const double line_dx = p2.x_coord - p1.x_coord;
+        const double line_dy = p2.y_coord - p1.y_coord;
+        const double line_length_sq = line_dx * line_dx + line_dy * line_dy;
+
+        double closest_x = p1.x_coord;
+        double closest_y = p1.y_coord;
+        if (!(line_length_sq < std::numeric_limits<double>::epsilon())) {
+            const double t = ((x - p1.x_coord) * line_dx + (y - p1.y_coord) * line_dy) / line_length_sq;
+            if (t < 0.0) {
+                closest_x = p1.x_coord;
+                closest_y = p1.y_coord;
+            } else if (t > 1.0) {
+                closest_x = p2.x_coord;
+                closest_y = p2.y_coord;
+            } else {
+                closest_x = p1.x_coord + t * line_dx;
+                closest_y = p1.y_coord + t * line_dy;
+            }
+        }
+        const double dist_sq = (x - closest_x) * (x - closest_x) + (y - closest_y) * (y - closest_y);
+        const double current_distance = std::sqrt(dist_sq);
+        if (current_distance < best) {
+            best = current_distance;
+            anchor.found = true;
+            anchor.x = closest_x;
+            anchor.y = closest_y;
+            anchor.from = segment.from;
+            anchor.to = segment.to;
+        }
+    }
+    return m_anchors.emplace(point, std::move(anchor)).first->second;
+}
+
+void footpath::buildTree(Anchor& anchor) {
+    // The trees are what takes the memory (one distance per node each); past
+    // 64 MB of them, start over rather than grow with every new point.
+    constexpr std::size_t MaxTreeEntries = 8u << 20;
+    if (m_treeEntries + m_nodeList.size() > MaxTreeEntries) {
+        for (auto& entry : m_anchors) {
+            std::vector<double>().swap(entry.second.tree);
+        }
+        m_treeEntries = 0;
+    }
+
+    constexpr double Unreached = std::numeric_limits<double>::max();
+    std::vector<double> dist(m_nodeList.size(), Unreached);
+    using Label = std::pair<double, std::uint32_t>;
+    std::priority_queue<Label, std::vector<Label>, std::greater<Label>> pq;
+
+    // The point stands on its segment, a step away from each end.
+    const FootpathNode here = {"", anchor.x, anchor.y};
+    for (const std::uint32_t end : {anchor.from, anchor.to}) {
+        const double step = 0.0 + calculateDistance(m_nodeList[end], here);
+        if (step < dist[end]) {
+            dist[end] = step;
+            pq.push({step, end});
+        }
+    }
+    while (!pq.empty()) {
+        const auto [dist_u, u] = pq.top();
+        pq.pop();
+        if (dist_u > dist[u]) {
+            continue;
+        }
+        for (std::uint32_t s = m_outBegin[u]; s < m_outBegin[u + 1]; ++s) {
+            const Segment& segment = m_segments[s];
+            const double new_dist = dist_u + segment.length;
+            if (new_dist < dist[segment.to]) {
+                dist[segment.to] = new_dist;
+                pq.push({new_dist, segment.to});
+            }
+        }
+    }
+    anchor.tree = std::move(dist);
+    m_treeEntries += m_nodeList.size();
+}
+
 double footpath::GetDistance(const std::pair<double, double>& origin_coords, const std::pair<double, double>& dest_coords) {
-    // Step 1: Find nearest link point for origin
-    NearestLinkPoint originLinkPoint = FindNearestFootpathLinkPoint(origin_coords.first, origin_coords.second);
-    if (!originLinkPoint.found) {
+    // Each point steps onto its nearest segment, and the walk runs from the
+    // origin's point to the destination's along the network. The nearest
+    // segment of a point and the distances from it to every node are worked
+    // out once per point: a caller asking about every pair of N stations
+    // costs N searches, not N * N. The sums are taken from the origin outward
+    // in the order a search from scratch for that one pair takes them, so the
+    // value is the same to the last bit.
+    ensureIndex();
+
+    Anchor& origin = anchorFor(origin_coords);
+    if (!origin.found) {
         std::cerr << "GetDistance Error: Could not find nearest link point for origin ("
                   << origin_coords.first << ", " << origin_coords.second << ")\n";
         return -1.0;
     }
-
-    // Step 2: Find nearest link point for destination
-    NearestLinkPoint destLinkPoint = FindNearestFootpathLinkPoint(dest_coords.first, dest_coords.second);
-    if (!destLinkPoint.found) {
+    // (references into m_anchors stay valid when another point is added)
+    Anchor& dest = anchorFor(dest_coords);
+    if (!dest.found) {
         std::cerr << "GetDistance Error: Could not find nearest link point for destination ("
                   << dest_coords.first << ", " << dest_coords.second << ")\n";
         return -1.0;
     }
 
-    // Step 3: Add temporary nodes
-    FootpathNode tempOriginNode = {originLinkPoint.tempNodeId, originLinkPoint.x_coord, originLinkPoint.y_coord};
-    AddFootpathNode(tempOriginNode);
+    if (origin.tree.empty()) {
+        buildTree(origin);
+    }
 
-    const FootpathNode& originFrom = GetFootpathNode(originLinkPoint.from_node_id);
-    const FootpathNode& originTo = GetFootpathNode(originLinkPoint.to_node_id);
+    constexpr double Unreached = std::numeric_limits<double>::max();
+    const FootpathNode destPoint = {"", dest.x, dest.y};
+    double network_distance = Unreached;
+    for (const std::uint32_t end : {dest.from, dest.to}) {
+        if (origin.tree[end] == Unreached) {
+            continue;
+        }
+        const double through = origin.tree[end] + calculateDistance(m_nodeList[end], destPoint);
+        if (through < network_distance) {
+            network_distance = through;
+        }
+    }
+    if (network_distance == Unreached) {
+        network_distance = -1.0;
+    }
 
-    AddFootpathEdge({originFrom.id, tempOriginNode.id, calculateDistance(originFrom, tempOriginNode), calculateDistance(originFrom, tempOriginNode)});
-    AddFootpathEdge({tempOriginNode.id, originFrom.id, calculateDistance(originFrom, tempOriginNode), calculateDistance(originFrom, tempOriginNode)});
+    double origin_offset = std::sqrt(std::pow(origin_coords.first - origin.x, 2) +
+                                     std::pow(origin_coords.second - origin.y, 2));
 
-    AddFootpathEdge({originTo.id, tempOriginNode.id, calculateDistance(originTo, tempOriginNode), calculateDistance(originTo, tempOriginNode)});
-    AddFootpathEdge({tempOriginNode.id, originTo.id, calculateDistance(originTo, tempOriginNode), calculateDistance(originTo, tempOriginNode)});
-
-    FootpathNode tempDestNode = {destLinkPoint.tempNodeId, destLinkPoint.x_coord, destLinkPoint.y_coord};
-    AddFootpathNode(tempDestNode);
-
-    const FootpathNode& destFrom = GetFootpathNode(destLinkPoint.from_node_id);
-    const FootpathNode& destTo = GetFootpathNode(destLinkPoint.to_node_id);
-
-    AddFootpathEdge({destFrom.id, tempDestNode.id, calculateDistance(destFrom, tempDestNode), calculateDistance(destFrom, tempDestNode)});
-    AddFootpathEdge({tempDestNode.id, destFrom.id, calculateDistance(destFrom, tempDestNode), calculateDistance(destFrom, tempDestNode)});
-
-    AddFootpathEdge({destTo.id, tempDestNode.id, calculateDistance(destTo, tempDestNode), calculateDistance(destTo, tempDestNode)});
-    AddFootpathEdge({tempDestNode.id, destTo.id, calculateDistance(destTo, tempDestNode), calculateDistance(destTo, tempDestNode)});
-
-    // Step 4: Run Dijkstra
-    double network_distance = Dijkstra(tempOriginNode.id, tempDestNode.id);
-
-    // Step 5: Add perpendicular offset distances
-    double origin_offset = std::sqrt(std::pow(origin_coords.first - originLinkPoint.x_coord, 2) +
-                                     std::pow(origin_coords.second - originLinkPoint.y_coord, 2));
-
-    double dest_offset = std::sqrt(std::pow(dest_coords.first - destLinkPoint.x_coord, 2) +
-                                   std::pow(dest_coords.second - destLinkPoint.y_coord, 2));
+    double dest_offset = std::sqrt(std::pow(dest_coords.first - dest.x, 2) +
+                                   std::pow(dest_coords.second - dest.y, 2));
 
     double total_distance = -1.0;
     if (network_distance >= 0.0) {
         total_distance = origin_offset + network_distance + dest_offset;
     }
-
-    // GetDistance() is invoked for every station pair.  Keeping these nodes
-    // and edges would make both nearest-link search and Dijkstra operate on a
-    // graph that grows with every pair (quadratic station pairs compounded by
-    // a linearly growing graph).
-    RemoveTempNodesAndEdges();
-
-    // std::cout << "Origin offset distance: " << origin_offset << std::endl;
-    // std::cout << "Footpath network distance (Dijkstra): " << network_distance << std::endl;
-    // std::cout << "Destination offset distance: " << dest_offset << std::endl;
-    // std::cout << ">>> Total distance (with offset): " << total_distance << std::endl;
-
     return total_distance;
 }
 

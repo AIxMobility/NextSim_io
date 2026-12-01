@@ -16,6 +16,9 @@
 #include <utility>
 #include <limits>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <unordered_map>
 
 #include <NextSim_io/inputclass/InputStation.hpp>
 
@@ -192,6 +195,43 @@ private:
      * @brief Static atomic counter for generating unique temporary node IDs.
      */
     static std::atomic<long long> s_tempNodeCounter;
+
+    //! The network by node number, for GetDistance. Nodes are numbered in
+    //! m_footpathNodes order and segments listed in m_footpathEdges order, so
+    //! a scan meets them in the order the name-keyed maps give.
+    struct Segment {
+        std::uint32_t from;
+        std::uint32_t to;
+        double length;
+    };
+    //! Where a point steps onto the network: the nearest point of the
+    //! nearest segment, and that segment's two ends
+    struct Anchor {
+        bool found = false;
+        double x = 0.0;
+        double y = 0.0;
+        std::uint32_t from = 0;
+        std::uint32_t to = 0;
+        //! Distance from the anchor to every node; empty until asked for
+        std::vector<double> tree;
+    };
+    struct PointHash {
+        std::size_t operator()(const std::pair<double, double>& p) const noexcept;
+    };
+
+    void invalidateIndex();
+    void ensureIndex();
+    Anchor& anchorFor(const std::pair<double, double>& point);
+    void buildTree(Anchor& anchor);
+
+    bool m_indexed = false;
+    std::vector<FootpathNode> m_nodeList;
+    std::vector<Segment> m_segments;
+    //! Segments leaving node n: m_segments[m_outBegin[n] .. m_outBegin[n + 1])
+    std::vector<std::uint32_t> m_outBegin;
+    std::unordered_map<std::pair<double, double>, Anchor, PointHash> m_anchors;
+    //! Distances held by the anchors' trees, to bound their memory
+    std::size_t m_treeEntries = 0;
 };
 
 } // namespace Captain
