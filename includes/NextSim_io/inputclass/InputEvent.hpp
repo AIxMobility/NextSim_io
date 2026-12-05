@@ -148,6 +148,32 @@ public:
     */
     const std::string& GetDetail() const { return m_detail; }
 
+    /**
+     * @details Limit the event to some scenarios (events.xml "scenarios" attribute).
+     *          An empty list means the event is in no scenario.
+     * @param scenarioIds Scenario ids from config_scenario.json
+    */
+    void SetScenarioIds(std::vector<int> scenarioIds);
+
+    /**
+     * @details Whether the event is limited to some scenarios
+     * @return false when events.xml gives no "scenarios" attribute (every scenario)
+    */
+    bool HasScenarioIds() const { return m_hasScenarioIds; }
+
+    /**
+     * @details Scenario ids the event is limited to
+     * @return Scenario ids, empty when HasScenarioIds() is false
+    */
+    const std::vector<int>& GetScenarioIds() const { return m_scenarioIds; }
+
+    /**
+     * @details Whether the event takes part in a scenario
+     * @param scenarioId Id of the scenario that runs
+     * @return true when the event has no scenario list or lists this scenario
+    */
+    bool AppliesToScenario(int scenarioId) const;
+
 private:
 
     /**
@@ -224,6 +250,16 @@ private:
      * @details Detail of event
      */
     std::string m_detail;
+
+    /**
+     * @details Whether the event is limited to the scenarios in m_scenarioIds
+     */
+    bool m_hasScenarioIds = false;
+
+    /**
+     * @details Scenario ids the event is limited to
+     */
+    std::vector<int> m_scenarioIds;
 };
 } // namespace NextSimIO
 

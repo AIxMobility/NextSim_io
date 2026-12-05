@@ -5,6 +5,7 @@
  * @author : Jeyun Kim
  */
 
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <cstdlib>
@@ -116,6 +117,38 @@ double ParseHMSTimeToSeconds(const char* timeText)
     return static_cast<double>(parts[0] * 3600 + parts[1] * 60 + parts[2]);
 }
 
+std::vector<int> ParseScenarioIds(const char* text)
+{
+    std::string normalized = TrimString(text ? text : "");
+    for (char& ch : normalized)
+    {
+        if (ch == ',') ch = ' ';
+    }
+
+    std::vector<int> ids;
+    std::stringstream stream(normalized);
+    std::string token;
+    while (stream >> token)
+    {
+        std::size_t used = 0;
+        int id = 0;
+        try
+        {
+            id = std::stoi(token, &used);
+        }
+        catch (const std::exception&)
+        {
+            used = 0;
+        }
+        if (used != token.size())
+            throw std::runtime_error("events.xml scenarios should list scenario ids, e.g. scenarios=\"1 3\" (got \"" +
+                                     std::string(text) + "\")");
+        if (std::find(ids.begin(), ids.end(), id) == ids.end())
+            ids.push_back(id);
+    }
+    return ids;
+}
+
 double ParseDuration(const char* durationText)
 {
     if (!HasText(durationText)) return -1.0;
@@ -163,7 +196,7 @@ InputEvent ParseEventElement(TiXmlElement* elem, int msgType)
         speedLimitValue = std::atof(speedLimit);
     }
 
-    return InputEvent(
+    InputEvent event(
         static_cast<int>(std::atoll(id)),
         static_cast<std::size_t>(std::atoll(linkId)),
         hasPosRange,
@@ -178,6 +211,11 @@ InputEvent ParseEventElement(TiXmlElement* elem, int msgType)
         severity,
         speedLimitValue,
         detail ? detail : "");
+    // No "scenarios" attribute: every scenario (files written before 2026-12-05).
+    // scenarios="1 3": only those scenario ids. scenarios="": no scenario.
+    if (const char* scenarios = elem->Attribute("scenarios"))
+        event.SetScenarioIds(ParseScenarioIds(scenarios));
+    return event;
 }
 } // namespace
 
