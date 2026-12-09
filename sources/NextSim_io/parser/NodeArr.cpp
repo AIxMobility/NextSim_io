@@ -13,6 +13,7 @@
 
 #include <NextSim_io/parser/NodeArr.hpp>
 #include <NextSim_io/parser/NetworkXmlAttributes.hpp>
+#include <NextSim_io/parser/ShortNodeFold.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -58,6 +59,7 @@ NodeArr::NodeArr()
         NextSimIO::ReportRunError("Loading failed (NodeArr-Network.xml)");
         return;
     }
+    FoldShortNormalNodes(doc);
     
     TiXmlElement *root = doc.FirstChildElement();
 

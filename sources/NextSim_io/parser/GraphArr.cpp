@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <algorithm>
+#include <NextSim_io/parser/ShortNodeFold.hpp>
 #include <unordered_set>
 
 #include <NextSim_io/parser/DedicatedLaneArr.hpp>
@@ -38,6 +39,7 @@ VertexArr::VertexArr()
 
     if (!loadSuccess)
         ThrowLoadFailure(doc);
+    FoldShortNormalNodes(doc);
 
     TiXmlElement *root = doc.FirstChildElement();
 
@@ -193,6 +195,7 @@ ArcArr::ArcArr()
 
     if (!loadSuccess)
         ThrowLoadFailure(doc);
+    FoldShortNormalNodes(doc);
 
     TiXmlElement* root = doc.FirstChildElement();
     const DedicatedLaneArr dedicated;

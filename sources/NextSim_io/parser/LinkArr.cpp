@@ -18,6 +18,7 @@
 #include <NextSim_io/parser/DedicatedLaneArr.hpp>
 #include <NextSim_io/parser/LinkArr.hpp>
 #include <NextSim_io/parser/NetworkXmlAttributes.hpp>
+#include <NextSim_io/parser/ShortNodeFold.hpp>
 
 #include <NextSim_io/tinyapi/tinystr.h>
 #include <NextSim_io/tinyapi/tinyxml.h>
@@ -48,6 +49,7 @@ LinkArr::LinkArr()
         // std::cerr << doc.ErrorDesc() << std::endl;
         return;
     }
+    FoldShortNormalNodes(doc);
 
     TiXmlElement* root = doc.FirstChildElement();
 
